@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ArduinoSense — IoT Dashboard</title>
+
+  <!-- Google Fonts: Orbitron (display) + IBM Plex Mono (data) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=IBM+Plex+Mono:wght@300;400;600&display=swap" rel="stylesheet">
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <!-- Firebase App (compat version for easy setup) -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ─── BACKGROUND GRID OVERLAY ─── -->
+  <div class="grid-overlay"></div>
+
+  <!-- ─── TOP HEADER BAR ─── -->
+  <header class="header">
+    <div class="header-left">
+      <span class="logo-icon">⬡</span>
+      <h1 class="logo-text">Arduino<span>Sense</span></h1>
+    </div>
+    <div class="header-right">
+      <!-- System online/offline indicator -->
+      <div class="status-badge" id="statusBadge">
+        <span class="status-dot" id="statusDot"></span>
+        <span class="status-label" id="statusLabel">Connecting…</span>
+      </div>
+      <div class="header-time" id="headerClock">--:--:--</div>
+    </div>
+  </header>
+
+  <!-- ─── ALERT BANNER (hidden by default) ─── -->
+  <div class="alert-banner" id="alertBanner" role="alert" aria-live="assertive">
+    <span class="alert-icon" id="alertIcon">⚠</span>
+    <span class="alert-text" id="alertText">Alert message here</span>
+    <button class="alert-close" onclick="dismissAlert()">✕</button>
+  </div>
+
+  <!-- ─── MAIN CONTENT ─── -->
+  <main class="dashboard">
+
+    <!-- ── ROW 1: KPI CARDS ── -->
+    <section class="kpi-row">
+
+      <!-- Temperature Card -->
+      <div class="card kpi-card" id="tempCard">
+        <div class="card-label">Temperature</div>
+        <div class="card-value" id="tempValue">--.-</div>
+        <div class="card-unit">°C</div>
+        <div class="card-footer">
+          <span class="trend-icon" id="tempTrend">→</span>
+          <span class="card-sub" id="tempStatus">Nominal</span>
+        </div>
+        <div class="card-glow temp-glow"></div>
+      </div>
+
+      <!-- Humidity Card -->
+      <div class="card kpi-card" id="humCard">
+        <div class="card-label">Humidity</div>
+        <div class="card-value" id="humValue">--.-</div>
+        <div class="card-unit">%</div>
+        <div class="card-footer">
+          <span class="trend-icon" id="humTrend">→</span>
+          <span class="card-sub" id="humStatus">Nominal</span>
+        </div>
+        <div class="card-glow hum-glow"></div>
+      </div>
+
+      <!-- Last Updated Card -->
+      <div class="card kpi-card info-card">
+        <div class="card-label">Last Updated</div>
+        <div class="card-value mono small" id="lastUpdated">--:--:--</div>
+        <div class="card-unit">local time</div>
+        <div class="card-footer">
+          <span class="card-sub" id="readingCount">0 readings today</span>
+        </div>
+        <div class="card-glow info-glow"></div>
+      </div>
+
+    </section>
+
+    <!-- ── ROW 2: CHART + AI PREDICTION ── -->
+    <section class="chart-row">
+
+      <!-- Live Temperature Chart -->
+      <div class="card chart-card">
+        <div class="card-header">
+          <span class="card-title">Live Temperature</span>
+          <span class="live-pill">● LIVE</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="tempChart"></canvas>
+        </div>
+      </div>
+
+      <!-- AI Prediction Panel -->
+      <div class="card predict-card">
+        <div class="card-header">
+          <span class="card-title">AI Prediction</span>
+          <span class="ai-badge">ML</span>
+        </div>
+
+        <div class="predict-body">
+
+          <!-- Predicted value display -->
+          <div class="predict-value-wrap">
+            <div class="predict-label">Next 15 min</div>
+            <div class="predict-value" id="predictValue">--.-<span>°C</span></div>
+            <div class="predict-trend" id="predictTrend">—</div>
+          </div>
+
+          <!-- Confidence bar -->
+          <div class="confidence-wrap">
+            <div class="confidence-label">
+              <span>Model Confidence</span>
+              <span id="confidenceVal">—</span>
+            </div>
+            <div class="confidence-bar-bg">
+              <div class="confidence-bar-fill" id="confidenceBar" style="width:0%"></div>
+            </div>
+          </div>
+
+          <!-- Prediction timeline pills -->
+          <div class="timeline-label">Forecast</div>
+          <div class="timeline-row" id="timelineRow">
+            <div class="timeline-pill">
+              <span class="pill-time">+10m</span>
+              <span class="pill-val" id="pred10">--</span>
+            </div>
+            <div class="timeline-pill">
+              <span class="pill-time">+20m</span>
+              <span class="pill-val" id="pred20">--</span>
+            </div>
+            <div class="timeline-pill">
+              <span class="pill-time">+30m</span>
+              <span class="pill-val" id="pred30">--</span>
+            </div>
+          </div>
+
+          <div class="predict-note" id="predictNote">Waiting for data…</div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ── ROW 3: HUMIDITY SPARKLINE + STATS ── -->
+    <section class="bottom-row">
+
+      <div class="card spark-card">
+        <div class="card-header">
+          <span class="card-title">Humidity Trend</span>
+        </div>
+        <div class="chart-wrap short">
+          <canvas id="humChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card stats-card">
+        <div class="card-header">
+          <span class="card-title">Session Stats</span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-item">
+            <span class="stat-label">Temp Min</span>
+            <span class="stat-val" id="tempMin">--</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Temp Max</span>
+            <span class="stat-val" id="tempMax">--</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Hum Min</span>
+            <span class="stat-val" id="humMin">--</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Hum Max</span>
+            <span class="stat-val" id="humMax">--</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Avg Temp</span>
+            <span class="stat-val" id="tempAvg">--</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Avg Hum</span>
+            <span class="stat-val" id="humAvg">--</span>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ─── FOOTER ─── -->
+  <footer class="footer">
+    ArduinoSense Dashboard · Firebase Realtime DB · Chart.js · 
+    <span id="footerFirebaseStatus">Initialising…</span>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
